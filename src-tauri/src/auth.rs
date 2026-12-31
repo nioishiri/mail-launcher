@@ -20,6 +20,7 @@ pub const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 pub const GMAIL_MODIFY_SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";
 
 const CLIENT_ID_ENV: &str = "MAIL_LAUNCHER_GOOGLE_CLIENT_ID";
+const CLIENT_SECRET_ENV: &str = "MAIL_LAUNCHER_GOOGLE_CLIENT_SECRET";
 const KEYRING_SERVICE: &str = "mail-launcher";
 const KEYRING_USER: &str = "google-oauth";
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
@@ -27,30 +28,46 @@ const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
 #[derive(Debug, Clone)]
 pub struct OAuthConfig {
     pub client_id: String,
+    /// Google issues a client secret even for Desktop OAuth clients. Installed
+    /// apps cannot keep it confidential (Google documents this), but Google's
+    /// token endpoint still requires it on code exchange and refresh.
+    pub client_secret: String,
     pub scope: String,
 }
 
 impl OAuthConfig {
     pub fn from_env() -> AppResult<Self> {
-        let client_id = std::env::var(CLIENT_ID_ENV)
-            .ok()
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
-            .or_else(|| {
-                option_env!("MAIL_LAUNCHER_GOOGLE_CLIENT_ID")
-                    .map(|value| value.trim().to_string())
-                    .filter(|value| !value.is_empty())
-            })
+        let client_id = env_or_baked(CLIENT_ID_ENV, option_env!("MAIL_LAUNCHER_GOOGLE_CLIENT_ID"))
             .ok_or_else(|| {
                 AppError::OAuth(format!(
                     "не задан {CLIENT_ID_ENV}. Скопируйте .env.example в .env и укажите Client ID Desktop OAuth-клиента из Google Cloud"
                 ))
             })?;
+        let client_secret =
+            env_or_baked(CLIENT_SECRET_ENV, option_env!("MAIL_LAUNCHER_GOOGLE_CLIENT_SECRET"))
+                .ok_or_else(|| {
+                    AppError::OAuth(format!(
+                        "не задан {CLIENT_SECRET_ENV}. Укажите Client secret того же Desktop OAuth-клиента из Google Cloud (он обязателен для обмена кода на токены)"
+                    ))
+                })?;
         Ok(Self {
             client_id,
+            client_secret,
             scope: GMAIL_MODIFY_SCOPE.to_string(),
         })
     }
+}
+
+fn env_or_baked(name: &str, baked: Option<&str>) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            baked
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -460,6 +477,7 @@ async fn exchange_code(
         http,
         &[
             ("client_id", config.client_id.as_str()),
+            ("client_secret", config.client_secret.as_str()),
             ("code", code),
             ("code_verifier", verifier),
             ("redirect_uri", redirect_uri),
@@ -492,6 +510,7 @@ async fn refresh_tokens(
         http,
         &[
             ("client_id", config.client_id.as_str()),
+            ("client_secret", config.client_secret.as_str()),
             ("refresh_token", current.refresh_token.as_str()),
             ("grant_type", "refresh_token"),
         ],
@@ -543,18 +562,18 @@ mod tests {
     fn auth_url_has_only_gmail_modify_and_pkce_params() {
         let config = OAuthConfig {
             client_id: "client.apps.googleusercontent.com".into(),
+            client_secret: "test-only-secret".into(),
             scope: GMAIL_MODIFY_SCOPE.into(),
         };
-        let url = Url::parse(
-            &build_auth_url(
-                &config,
-                "http://127.0.0.1:4242",
-                "state-value",
-                "challenge-value",
-            )
-            .unwrap(),
+        let auth_url = build_auth_url(
+            &config,
+            "http://127.0.0.1:4242",
+            "state-value",
+            "challenge-value",
         )
         .unwrap();
+        assert!(!auth_url.contains("test-only-secret"));
+        let url = Url::parse(&auth_url).unwrap();
         let params: HashMap<String, String> = url.query_pairs().into_owned().collect();
         assert_eq!(
             params.get("response_type").map(String::as_str),
@@ -577,6 +596,10 @@ mod tests {
             Some("http://127.0.0.1:4242")
         );
         assert!(!params.contains_key("client_secret"));
+        assert_eq!(
+            params.get("client_id").map(String::as_str),
+            Some(config.client_id.as_str())
+        );
     }
 
     #[tokio::test]
