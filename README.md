@@ -93,7 +93,7 @@ src-tauri/src/
   auth.rs                 OAuth PKCE + loopback, TokenManager, Credential Manager
   cache.rs                SQLite-кэш (rusqlite bundled), схема и запросы
   sync.rs                 polling history.list, уведомления, событие mail://changed
-  mime.rs                 сборка RFC 822 MIME, кодирование заголовков и base64url
+  mime.rs                 сборка RFC 5322/MIME, кодирование заголовков и base64url
 ```
 
 - **Граница провайдера.** Команды, кэш, синхронизация и UI работают с `MailProvider` и общими моделями. Gmail-специфика изолирована в `gmail.rs`; будущий JMAP-провайдер реализует тот же trait без переписывания UI и хранилища.
