@@ -13,8 +13,8 @@
 - Performance targets: cold start < 1s, warm window reopen < 300ms, app process RAM < 150MB. Measure the app process and WebView2 children separately: the idle WebView2 runtime adds ~200MB private / ~340MB working set, so a 150MB total-tree budget is not achievable with Tauri.
 
 ## Auth, scopes, data
-- Browser OAuth only: system browser (never WebView), no password collection, OAuth 2.0 + PKCE (S256) + loopback redirect. Do not add a client secret or embedded login.
-- Google Cloud: Desktop OAuth client; prefer Personal mode, otherwise Testing mode refresh tokens expire after 7 days. Client ID comes from `MAIL_LAUNCHER_GOOGLE_CLIENT_ID` (`dotenvy` at runtime, `option_env!` baked at build). `.env` stays untracked; `.env.example` is committed.
+- Browser OAuth only: system browser (never WebView), no password collection, OAuth 2.0 + PKCE (S256) + loopback redirect. Never add embedded login or collect Google passwords.
+- Google Cloud: Desktop OAuth client; prefer Personal mode, otherwise Testing mode allows only test users and refresh tokens expire after 7 days. Google issues a client secret even for Desktop clients and its token endpoint rejects requests without it (`invalid_request: client_secret is missing`), even with PKCE. Both credentials come from `MAIL_LAUNCHER_GOOGLE_CLIENT_ID` and `MAIL_LAUNCHER_GOOGLE_CLIENT_SECRET` (`dotenvy` at runtime, `option_env!` baked at build); `build.rs` emits `rerun-if-env-changed` for both. `.env` stays untracked; `.env.example` is committed. Never log the secret or put it in SQLite.
 - Request only `https://www.googleapis.com/auth/gmail.modify` in v1; do not add `https://mail.google.com/` or settings scopes without explicit need.
 - Store tokens only through `CredentialManagerStore` (Windows Credential Manager), never in SQLite, logs, or the repo. `logout` wipes token and cache under `sync_lock`.
 - Treat email HTML as untrusted: render it only in `<iframe sandbox="">` (no scripts/same-origin), never in the main DOM via `{@html}`. Keep MIME header/filename sanitization (`mime.rs`, `commands.rs`).
@@ -31,6 +31,6 @@
 - `npm run check` — svelte-check; `npm run build` — static SvelteKit build into `build/`.
 - `cargo test --manifest-path src-tauri/Cargo.toml` — Rust unit tests; single module: `cargo test --manifest-path src-tauri/Cargo.toml mime::tests::`.
 - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`; `cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check` (drop `--check` to format).
-- `npm run tauri build` — NSIS installer under `src-tauri/target/release/bundle/nsis/`. Set `MAIL_LAUNCHER_GOOGLE_CLIENT_ID` in the shell before building so the client ID is baked in for release.
-- CI: `.github/workflows/ci.yml` on `windows-latest` runs `npm run check`, `npm run build`, `cargo fmt --check`, clippy, and Rust tests. Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and attaches the NSIS installer to a GitHub Release using repository variable `MAIL_LAUNCHER_GOOGLE_CLIENT_ID`.
+- `npm run tauri build` — NSIS installer under `src-tauri/target/release/bundle/nsis/`. Set `MAIL_LAUNCHER_GOOGLE_CLIENT_ID` and `MAIL_LAUNCHER_GOOGLE_CLIENT_SECRET` in the shell before building so both are baked in for release.
+- CI: `.github/workflows/ci.yml` on `windows-latest` runs `npm run check`, `npm run build`, `cargo fmt --check`, clippy, and Rust tests. Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and attaches the NSIS installer to a GitHub Release using repository variable `MAIL_LAUNCHER_GOOGLE_CLIENT_ID` and repository secret `MAIL_LAUNCHER_GOOGLE_CLIENT_SECRET`.
 - Do not run `npm audit fix --force`: advisories in SvelteKit 2 are fixed only by jumping to SvelteKit 3, which removes `$lib`/`svelte.config.js` and breaks the current SPA. This app uses no server, form-action, remote-function, or prerender features from those advisories; migrate deliberately later.

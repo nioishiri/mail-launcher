@@ -32,19 +32,21 @@
 1. Создайте проект в [Google Cloud Console](https://console.cloud.google.com/) и включите **Gmail API**.
 2. Откройте **Google Auth Platform**. Для личного использования выберите **Personal mode**, если он доступен для вашего аккаунта: он не требует верификации приложения.
    Если используется **Testing mode**, добавьте свой Google-аккаунт в **Test users**. Учтите: в Testing mode refresh token истекает через 7 дней.
-3. В разделе **Clients** создайте OAuth-клиент типа **Desktop app**. Client secret не нужен: приложение использует PKCE и не хранит секрет.
-4. Скопируйте `.env.example` в `.env` и укажите Client ID:
+3. В разделе **Clients** создайте OAuth-клиент типа **Desktop app** и скопируйте **Client ID** и **Client secret**. Google выдаёт секрет даже Desktop-клиентам, и его token endpoint требует `client_secret` при обмене кода на токены и при обновлении токена (PKCE при этом тоже используется). Для установленных приложений Google считает этот секрет неконфиденциальным, но в git его всё равно не коммитят.
+4. Скопируйте `.env.example` в `.env` и укажите оба значения:
 
    ```powershell
    Copy-Item .env.example .env
    # отредактируйте .env:
    # MAIL_LAUNCHER_GOOGLE_CLIENT_ID=ваш-client-id.apps.googleusercontent.com
+   # MAIL_LAUNCHER_GOOGLE_CLIENT_SECRET=GOCSPX-ваш-client-secret
    ```
 
-   `.env` не коммитится. Для release-сборки задайте переменную окружения перед сборкой, чтобы Client ID попал в бинарник на этапе компиляции:
+   `.env` не коммитится. Для release-сборки задайте обе переменные окружения перед сборкой, чтобы они попали в бинарник на этапе компиляции:
 
    ```powershell
    $env:MAIL_LAUNCHER_GOOGLE_CLIENT_ID = "ваш-client-id.apps.googleusercontent.com"
+   $env:MAIL_LAUNCHER_GOOGLE_CLIENT_SECRET = "GOCSPX-ваш-client-secret"
    npm run tauri build
    ```
 
@@ -71,11 +73,11 @@ npm run tauri dev
 | Clippy (строгий) | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` |
 | Проверка форматирования Rust | `cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check` |
 | Автоформат Rust | `cargo fmt --manifest-path src-tauri/Cargo.toml --all` |
-| NSIS-установщик | `$env:MAIL_LAUNCHER_GOOGLE_CLIENT_ID = "..."; npm run tauri build` |
+| NSIS-установщик | `$env:MAIL_LAUNCHER_GOOGLE_CLIENT_ID = "..."; $env:MAIL_LAUNCHER_GOOGLE_CLIENT_SECRET = "..."; npm run tauri build` |
 
 NSIS-установщик создаётся в `src-tauri/target/release/bundle/nsis/`. CI (`.github/workflows/ci.yml`) на `windows-latest` запускает `npm run check`, `npm run build`, `cargo fmt --check`, `clippy` и `cargo test`.
 
-Для релиза задайте переменную репозитория `MAIL_LAUNCHER_GOOGLE_CLIENT_ID` (Settings → Secrets and variables → Actions → Variables) и отправьте тег вида `v0.1.0`. Workflow `.github/workflows/release.yml` соберёт NSIS-установщик и прикрепит его к GitHub Release.
+Для релиза задайте переменную репозитория `MAIL_LAUNCHER_GOOGLE_CLIENT_ID` (Settings → Secrets and variables → Actions → Variables) и секрет репозитория `MAIL_LAUNCHER_GOOGLE_CLIENT_SECRET` (Settings → Secrets and variables → Actions → Secrets), затем отправьте тег вида `v0.1.0`. Workflow `.github/workflows/release.yml` соберёт NSIS-установщик и прикрепит его к GitHub Release.
 
 ## Архитектура
 
@@ -98,7 +100,7 @@ src-tauri/src/
 
 - **Граница провайдера.** Команды, кэш, синхронизация и UI работают с `MailProvider` и общими моделями. Gmail-специфика изолирована в `gmail.rs`; будущий JMAP-провайдер реализует тот же trait без переписывания UI и хранилища.
 - **Модель нескольких аккаунтов.** В v1 аккаунт один, но таблицы SQLite и методы провайдера ключуются по `account_id` (email), поэтому добавление второго аккаунта не потребует миграции схемы.
-- **Вход.** `start_login` поднимает loopback-сервер на `127.0.0.1`, открывает системный браузер, проверяет `state`, обменивает код на токены (PKCE S256, без client secret) и сохраняет токены в Windows Credential Manager. При 401 от Gmail токен принудительно обновляется один раз, запрос повторяется.
+- **Вход.** `start_login` поднимает loopback-сервер на `127.0.0.1`, открывает системный браузер, проверяет `state`, обменивает код на токены (PKCE S256 + client secret Desktop-клиента, как требует Google token endpoint) и сохраняет пользовательские токены в Windows Credential Manager. При 401 от Gmail токен принудительно обновляется один раз, запрос повторяется.
 - **Быстрый старт.** `bootstrap` читает токен и SQLite-кэш без сети. Фронтенд сразу показывает кэшированные метки и входящие, затем обновляет их из Gmail.
 - **Синхронизация.** Раз в 15 секунд `sync_new_mail` вызывает `history.list` с сохранённым `historyId`. Новые письма INBOX загружаются, кэшируются, показывается Windows-уведомление и событие `mail://changed`. Если Gmail сообщает, что курсор устарел, baseline сбрасывается без спама уведомлениями.
 - **Одно окно.** Закрытие главного окна завершает процесс; фонового процесса без трея нет.
