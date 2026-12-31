@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f46e5"/>
+      <stop offset="0.55" stop-color="#6366f1"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="letter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#eceeff"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="26" stdDeviation="30" flood-color="#1e1b4b" flood-opacity="0.35"/>
+    </filter>
+    <clipPath id="tile">
+      <rect x="32" y="32" width="960" height="960" rx="220"/>
+    </clipPath>
+  </defs>
+
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="url(#bg)"/>
+  <g clip-path="url(#tile)">
+    <circle cx="820" cy="190" r="250" fill="#ffffff" opacity="0.08"/>
+    <circle cx="180" cy="860" r="300" fill="#312e81" opacity="0.20"/>
+  </g>
+
+  <!-- speed lines -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" opacity="0.55">
+    <path d="M138 402 H230" stroke-width="34"/>
+    <path d="M104 492 H210" stroke-width="34"/>
+    <path d="M138 582 H230" stroke-width="34"/>
+  </g>
+
+  <!-- envelope -->
+  <g filter="url(#shadow)">
+    <rect x="250" y="300" width="620" height="436" rx="64" fill="url(#letter)"/>
+    <path d="M286 354 L560 560 L834 354" fill="none" stroke="#4f46e5" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M286 682 L456 526" fill="none" stroke="#a5b4fc" stroke-width="34" stroke-linecap="round"/>
+    <path d="M834 682 L664 526" fill="none" stroke="#a5b4fc" stroke-width="34" stroke-linecap="round"/>
+  </g>
+
+  <!-- notification badge -->
+  <circle cx="828" cy="296" r="108" fill="#f97316" stroke="#4f46e5" stroke-width="26"/>
+  <path d="M840 226 L784 312 H828 L812 370 L876 278 H830 Z" fill="#ffffff"/>
+</svg>
